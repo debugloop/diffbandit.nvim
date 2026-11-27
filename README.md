@@ -987,6 +987,13 @@ require("diffbandit").setup({
 })
 ```
 
+`ui.overview.enabled` accepts a boolean or a function
+`(left_lines, right_lines, viewport_rows)`. The first two arguments are the line
+counts of the two files. `viewport_rows` is the text height of the shorter diff
+pane in screen rows. DiffBandit calls the function when it loads a file pair,
+including when you switch files in the same view.
+Return `true` to show both gutters or `false` to hide them.
+
 Theme colors are derived from the active colorscheme's diff highlight groups.
 Use `ui.theme.colors` for semantic color overrides, or `ui.theme.highlights` to
 override specific `DiffBandit*` highlight groups.

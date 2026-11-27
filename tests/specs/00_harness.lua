@@ -126,6 +126,55 @@ assert_eq(config.folder.compare.max_concurrency, 2, "Folder diff should default 
 assert_eq(config.folder.keys.open, "<CR>", "Folder diff open key should default to enter")
 
 do
+  local cfg = vim.deepcopy(config)
+  cfg.ui.connector_renderer = "cells"
+  local viewport_rows
+  cfg.ui.overview.enabled = function(left_lines, right_lines, rows)
+    assert_eq(right_lines, 1, "Overview callback receives the right line count")
+    viewport_rows = rows
+    return math.max(left_lines, right_lines) > rows
+  end
+  local short = { left = test_source("a", { "old" }), right = test_source("a", { "new" }) }
+  local session = assert(Session.start(short, cfg, { panel = true }))
+  local function assert_viewport_rows()
+    assert_eq(viewport_rows, math.min(vim.fn.winheight(session.left_win), vim.fn.winheight(session.right_win)),
+      "Overview callback receives the actual text viewport height")
+  end
+  assert_viewport_rows()
+  local long_lines = { "old" }
+  for i = 2, viewport_rows + 1 do
+    long_lines[i] = "line " .. i
+  end
+  local long = { left = test_source("b", long_lines), right = test_source("b", { "new" }) }
+  local focus = vim.api.nvim_get_current_win()
+  local left_win, right_win, nav_win = session.left_win, session.right_win, session.panel.nav_win
+  local function assert_hidden()
+    assert_eq(session.left_overview_win, nil, "Short file has no left overview")
+    assert_eq(session.right_overview_win, nil, "Short file has no right overview")
+    assert_eq(vim.tbl_contains(session:owned_windows(), session.connector_win), true,
+      "The session still owns the connector when overviews are absent")
+  end
+  assert_hidden()
+
+  assert(session:replace_sources(long, { chunk_position = "top" }))
+  assert_viewport_rows()
+  assert_eq(vim.api.nvim_win_is_valid(session.left_overview_win), true, "Long file opens its left overview")
+  assert_eq(vim.api.nvim_win_is_valid(session.right_overview_win), true, "Long file opens its right overview")
+  local left_buf, right_buf = session.left_overview_buf, session.right_overview_buf
+
+  assert(session:replace_sources(short, { chunk_position = "top" }))
+  assert_hidden()
+  assert_eq(vim.api.nvim_buf_is_valid(left_buf), false, "Closing the left overview wipes its buffer")
+  assert_eq(vim.api.nvim_buf_is_valid(right_buf), false, "Closing the right overview wipes its buffer")
+  assert_eq(session.disposed, false, "Removing the overviews does not dispose the session")
+  assert_eq(session.left_win, left_win, "Switching files preserves the left pane")
+  assert_eq(session.right_win, right_win, "Switching files preserves the right pane")
+  assert_eq(session.panel.nav_win, nav_win, "Switching files preserves the panel")
+  assert_eq(vim.api.nvim_get_current_win(), focus, "Switching files preserves focus")
+  session:close()
+end
+
+do
   assert_eq(text_mod.to_text({}), "", "Shared text helper should serialize empty lines as empty text")
   assert_eq(text_mod.to_text({ "a", "b" }), "a\nb\n", "Shared text helper should preserve trailing newline convention")
   assert_eq(#text_mod.split_lines("a\nb\n"), 2, "Shared text helper should drop final empty split segment")

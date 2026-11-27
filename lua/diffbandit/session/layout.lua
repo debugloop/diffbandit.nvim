@@ -6,6 +6,7 @@ local nvim = require("diffbandit.util.nvim")
 local document = require("diffbandit.util.document")
 local config_mod = require("diffbandit.config")
 local layout = require("diffbandit.util.layout")
+local overview = require("diffbandit.util.overview")
 local winbar = require("diffbandit.util.winbar")
 
 local set_buffer_options = nvim.set_buffer_options
@@ -113,11 +114,9 @@ local function create_buffers(session)
   end
   left_buf = left_buf or vim.api.nvim_create_buf(false, true)
 
-  local left_overview_buf = session.overview_enabled and vim.api.nvim_create_buf(false, true) or nil
   local left_num_buf = vim.api.nvim_create_buf(false, true)
   local connector_buf = vim.api.nvim_create_buf(false, true)
   local right_num_buf = vim.api.nvim_create_buf(false, true)
-  local right_overview_buf = session.overview_enabled and vim.api.nvim_create_buf(false, true) or nil
   local right_buf
   if session.right.editable then
     local acquired, acquire_err = document.acquire_buffer(session.right.editable)
@@ -146,11 +145,9 @@ local function create_buffers(session)
   end
 
   session.left_buf = left_buf
-  session.left_overview_buf = left_overview_buf
   session.left_num_buf = left_num_buf
   session.connector_buf = connector_buf
   session.right_num_buf = right_num_buf
-  session.right_overview_buf = right_overview_buf
   session.right_buf = right_buf
   session.left_header_buf = left_header_buf
   session.center_header_buf = center_header_buf
@@ -197,8 +194,6 @@ local function create_buffers(session)
   end
 
   for _, buf in ipairs({
-    left_overview_buf,
-    right_overview_buf,
     left_num_buf,
     connector_buf,
     right_num_buf,
@@ -238,9 +233,7 @@ local function open_windows(session)
   -- nvim_open_win() split configs let gutter panes opt out of mouse/focus where
   -- the running Nvim supports it.
   local left_win
-  local left_overview_win
   local right_win
-  local right_overview_win
   local left_header_win
   local center_header_win
   local right_header_win
@@ -252,10 +245,6 @@ local function open_windows(session)
 
   local function open_gutter_win(buf, anchor_win, width)
     return layout.open_unfocusable_win(buf, anchor_win, { width = width })
-  end
-
-  local function open_sidecar_win(buf, anchor_win, split, width)
-    return layout.open_unfocusable_win(buf, anchor_win, { split = split, width = width })
   end
 
   local function open_status_win(buf, anchor_win, split)
@@ -277,7 +266,6 @@ local function open_windows(session)
         split = "right",
         win = panel_nav_win,
       })
-      left_overview_win = open_sidecar_win(session.left_overview_buf, left_win, "left", session.overview_width)
     end
     if not session.panel.nav_only then
       panel_commit_win = vim.api.nvim_open_win(session.panel.commit_buf, false, {
@@ -297,7 +285,6 @@ local function open_windows(session)
       split = "below",
       win = left_header_win,
     })
-    left_overview_win = open_sidecar_win(session.left_overview_buf, left_win, "left", session.overview_width)
 
     center_header_win = open_status_win(session.center_header_buf, left_header_win, "right")
     right_header_win = open_status_win(session.right_header_buf, center_header_win, "right")
@@ -309,14 +296,10 @@ local function open_windows(session)
     left_num_win = open_gutter_win(session.left_num_buf, left_win, session.left_number_pane_width)
     connector_win = open_gutter_win(session.connector_buf, left_num_win, session.connector_core_width)
     right_num_win = open_gutter_win(session.right_num_buf, connector_win, session.right_number_pane_width)
-    right_overview_win = open_sidecar_win(session.right_overview_buf, right_win, "right", session.overview_width)
   else
     if not session.panel_enabled then
       left_win = vim.api.nvim_get_current_win()
       vim.api.nvim_win_set_buf(left_win, session.left_buf)
-    end
-    if not left_overview_win then
-      left_overview_win = open_sidecar_win(session.left_overview_buf, left_win, "left", session.overview_width)
     end
     right_win = vim.api.nvim_open_win(session.right_buf, false, {
       split = "right",
@@ -326,15 +309,12 @@ local function open_windows(session)
     left_num_win = open_gutter_win(session.left_num_buf, left_win, session.left_number_pane_width)
     connector_win = open_gutter_win(session.connector_buf, left_num_win, session.connector_core_width)
     right_num_win = open_gutter_win(session.right_num_buf, connector_win, session.right_number_pane_width)
-    right_overview_win = open_sidecar_win(session.right_overview_buf, right_win, "right", session.overview_width)
   end
 
   session.left_win = left_win
-  session.left_overview_win = left_overview_win
   session.left_num_win = left_num_win
   session.connector_win = connector_win
   session.right_num_win = right_num_win
-  session.right_overview_win = right_overview_win
   session.right_win = right_win
   session.left_header_win = left_header_win
   session.center_header_win = center_header_win
@@ -355,10 +335,10 @@ local function winbar_spec(session)
   return {
     content = { session.left_win, session.right_win },
     gutters = {
-      session.left_overview_win,
       session.left_num_win,
       session.connector_win,
       session.right_num_win,
+      session.left_overview_win,
       session.right_overview_win,
     },
     headers = { session.left_header_win, session.center_header_win, session.right_header_win },
@@ -370,7 +350,7 @@ local function apply_left_source_window_options(session)
   local highlight = hidden and layout.winhl.hidden_source or layout.winhl.source
   local options = layout.win_opts.source(highlight, {
     signcolumn = session.left.editable and "auto" or "no",
-    fillchars = hidden and layout.hidden_separator_fillchars() or nil,
+    fillchars = hidden and layout.hidden_separator_fillchars() or "",
   })
 
   set_window_options(session.left_win, options)
@@ -380,9 +360,65 @@ local function apply_right_source_window_options(session)
   local hidden = session.overview_enabled
   set_window_options(session.right_win, layout.win_opts.source(hidden and layout.winhl.hidden_source or layout.winhl.source, {
     signcolumn = session.right.editable and "auto" or "no",
-    fillchars = hidden and layout.hidden_separator_fillchars() or nil,
+    fillchars = hidden and layout.hidden_separator_fillchars() or "",
   }))
   winbar.align(winbar_spec(session))
+end
+
+local overview_sides = { "left", "right" }
+
+local function close_overviews(session)
+  for _, side in ipairs(overview_sides) do
+    local win_field, buf_field = side .. "_overview_win", side .. "_overview_buf"
+    local win = session[win_field]
+    -- Clear ownership before BufWipeout so closing a gutter keeps the session open.
+    session[win_field], session[buf_field] = nil, nil
+    if win and vim.api.nvim_win_is_valid(win) then
+      vim.api.nvim_win_close(win, true)
+    end
+  end
+end
+
+function M.sync_overview(session)
+  if not (session.left_win and vim.api.nvim_win_is_valid(session.left_win)
+      and session.right_win and vim.api.nvim_win_is_valid(session.right_win)) then
+    return
+  end
+  local viewport_rows = math.min(nvim.get_window_height(session.left_win), nvim.get_window_height(session.right_win))
+  local enabled = overview.enabled(session.config, session.left, session.right, viewport_rows)
+  if enabled == session.overview_enabled then
+    return
+  end
+  local width = enabled and overview.width(session.config) or 0
+  if enabled then
+    for _, side in ipairs(overview_sides) do
+      local buf = vim.api.nvim_create_buf(false, true)
+      local ok, win = pcall(layout.open_unfocusable_win, buf, session[side .. "_win"], { split = side, width = width })
+      if not ok then
+        vim.api.nvim_buf_delete(buf, { force = true })
+        close_overviews(session)
+        return
+      end
+      session[side .. "_overview_win"], session[side .. "_overview_buf"] = win, buf
+      set_buffer_options(buf, { buftype = "nofile", swapfile = false, modifiable = false, bufhidden = "wipe" })
+      set_window_options(win, layout.win_opts.gutter(layout.winhl.overview, true))
+    end
+  else
+    close_overviews(session)
+  end
+  session.overview_enabled = enabled
+  session.overview_width = width
+
+  local separator = {
+    winhl = enabled and layout.winhl.hidden_source or layout.winhl.source,
+    fillchars = enabled and layout.hidden_separator_fillchars() or "",
+  }
+  set_window_options(session.right_win, separator)
+  if session.left.editable then
+    set_window_options(session.left_win, separator)
+  end
+  winbar.align(winbar_spec(session))
+  return true
 end
 
 local function apply_window_options(session)
@@ -390,14 +426,6 @@ local function apply_window_options(session)
     apply_left_source_window_options(session)
   else
     set_window_options(session.left_win, layout.win_opts.source())
-  end
-
-  for _, win in ipairs({ session.left_overview_win, session.right_overview_win }) do
-    if win then
-      set_window_options(win, layout.win_opts.gutter(layout.winhl.overview))
-      set_window_options(win, { fillchars = layout.hidden_separator_fillchars() })
-      set_window_width(win, session.overview_width)
-    end
   end
 
   -- The number pane | core | number pane separators are bridged, not drawn.
@@ -443,8 +471,6 @@ local function finalize_bufhidden(session)
     bufhidden = session.left.editable and "hide" or M.source_scratch_bufhidden(session),
   })
   for _, field in ipairs({
-    "left_overview_buf",
-    "right_overview_buf",
     "left_num_buf",
     "connector_buf",
     "right_num_buf",
@@ -540,12 +566,12 @@ function M.resize(session)
   end
 
   local windows = {
-    session.left_overview_win,
     session.left_win,
     session.left_num_win,
     session.connector_win,
     session.right_num_win,
     session.right_win,
+    session.left_overview_win,
     session.right_overview_win,
   }
   local valid_windows = {}

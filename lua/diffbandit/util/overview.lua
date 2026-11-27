@@ -29,8 +29,12 @@ local function overview_config(config)
   return config_mod.section(config, "ui", "overview")
 end
 
-function M.enabled(config)
-  return overview_config(config).enabled ~= false
+function M.enabled(config, left, right, viewport_rows)
+  local enabled = overview_config(config).enabled
+  if type(enabled) == "function" then
+    return enabled(#left.lines, #right.lines, viewport_rows) == true
+  end
+  return enabled ~= false
 end
 
 function M.width(config)

@@ -178,8 +178,6 @@ function Session.start(sources, config, opts)
   self.disposed = false
 
   assign_pane_metrics(self, sources, view)
-  self.overview_enabled = overview.enabled(self.config)
-  self.overview_width = self.overview_enabled and overview.width(self.config) or 0
   self.connector_width_cache = {}
   self:invalidate_render_caches()
   if model.base_paths then
@@ -230,6 +228,9 @@ function Session.start(sources, config, opts)
   local walk = self.file_queue and self.file_queue.log_walk
   if self:docks_log() and not walk.dock_hidden then
     self:show_log_dock()
+  end
+  if session_layout.sync_overview(self) then
+    self:resize_layout()
   end
   self:precompute_connector_core_width()
   self:render()
@@ -293,7 +294,7 @@ end
 function Session:owned_windows()
   local panel = self.panel or {}
   local wins = {}
-  for _, win in ipairs({
+  for _, win in pairs({
     self.left_overview_win, self.left_win, self.left_num_win, self.connector_win,
     self.right_num_win, self.right_win, self.right_overview_win,
     self.left_header_win, self.center_header_win, self.right_header_win,
@@ -477,7 +478,9 @@ function Session:setup_autocmds()
         group = augroup,
         buffer = buf,
         callback = function()
-          self:dispose()
+          if self[field] == buf then
+            self:dispose()
+          end
         end,
       })
     end
@@ -2102,6 +2105,7 @@ function Session:replace_sources(sources, opts)
     document.ensure_syntax_features(self.right_buf, self.right.filetype)
   end
   self:update_title()
+  session_layout.sync_overview(self)
   self:resize_layout()
   self:precompute_connector_core_width()
   self:render()
