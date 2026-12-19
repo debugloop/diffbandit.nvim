@@ -172,6 +172,21 @@ do
   assert_eq(session.panel.nav_win, nav_win, "Switching files preserves the panel")
   assert_eq(vim.api.nvim_get_current_win(), focus, "Switching files preserves focus")
   session:close()
+
+  local tabs = #vim.api.nvim_list_tabpages()
+  local broken = function() error("bad predicate") end
+  cfg.ui.overview.enabled = broken
+  session = assert(Session.start(short, cfg, { panel = true }))
+  assert_hidden()
+  cfg.ui.overview.enabled = true
+  assert(session:replace_sources(long, { chunk_position = "top" }))
+  assert_eq(vim.api.nvim_win_is_valid(session.left_overview_win), true, "gutters can recover")
+  cfg.ui.overview.enabled = broken
+  assert(session:replace_sources(short, { chunk_position = "top" }))
+  assert_hidden()
+  assert_eq(session.disposed, false, "predicate errors preserve the session")
+  session:close()
+  assert_eq(#vim.api.nvim_list_tabpages(), tabs, "no orphan tab after a predicate error")
 end
 
 do

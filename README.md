@@ -992,7 +992,9 @@ require("diffbandit").setup({
 counts of the two files. `viewport_rows` is the text height of the shorter diff
 pane in screen rows. DiffBandit calls the function when it loads a file pair,
 including when you switch files in the same view.
-Return `true` to show both gutters or `false` to hide them.
+Return `true` to show both gutters or `false` to hide them. Resizing alone
+does not run the function again. If it raises an error, DiffBandit warns
+and hides both gutters for that pair.
 
 Theme colors are derived from the active colorscheme's diff highlight groups.
 Use `ui.theme.colors` for semantic color overrides, or `ui.theme.highlights` to

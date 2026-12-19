@@ -32,7 +32,12 @@ end
 function M.enabled(config, left, right, viewport_rows)
   local enabled = overview_config(config).enabled
   if type(enabled) == "function" then
-    return enabled(#left.lines, #right.lines, viewport_rows) == true
+    local ok, visible = pcall(enabled, #left.lines, #right.lines, viewport_rows)
+    if not ok then
+      require("diffbandit.util.nvim").notify_warn("Overview predicate failed, hiding gutters. " .. tostring(visible))
+      return false
+    end
+    return visible == true
   end
   return enabled ~= false
 end
